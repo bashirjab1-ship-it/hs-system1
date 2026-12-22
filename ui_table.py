@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""جدول عرض النتائج — ارتفاع ثابت للصفوف مع احتواء تلقائي للنصوص الطويلة"""
+"""جدول عرض النتائج — ارتفاع ثابت للصفوف"""
 
 from kivy.uix.recycleview import RecycleView
 from kivy.uix.recycleview.views import RecycleDataViewBehavior
@@ -13,6 +13,7 @@ from kivy.properties import (
     StringProperty, NumericProperty, BooleanProperty,
 )
 from kivy.lang import Builder
+from kivy.factory import Factory
 
 from config import (
     COLOR_BG_SURFACE, COLOR_BG_ELEVATED, COLOR_BORDER, COLOR_BORDER_SOFT,
@@ -21,13 +22,10 @@ from config import (
     COLOR_SUCCESS, COLOR_DANGER, COLOR_INFO, COLOR_WARNING,
     COLOR_PRIMARY, COLOR_ROW, COLOR_ROW_ALT, GRAIN_FEE_COL,
 )
-from utils import make_label, ar, FONT
+from utils import make_label, ar, FONT, _row_get
 
 
-# ═══════════════════════════════════════════════════════════
-# ★ الثوابت — ارتفاع ثابت للصفوف
-# ═══════════════════════════════════════════════════════════
-ROW_HEIGHT = dp(80)          # ارتفاع ثابت لكل صف
+ROW_HEIGHT = dp(80)
 
 COL_WEIGHTS = {
     'check': 0.08,
@@ -38,9 +36,6 @@ COL_WEIGHTS = {
 }
 
 
-# ═══════════════════════════════════════════════════════════
-# رأس الجدول
-# ═══════════════════════════════════════════════════════════
 class TableHeader(BoxLayout):
     def __init__(self, on_sort=None, **kw):
         super().__init__(**kw)
@@ -61,20 +56,16 @@ class TableHeader(BoxLayout):
         self.bind(pos=self._upd, size=self._upd)
 
         self.columns = [
-            ("_check",     "☑",         COL_WEIGHTS['check'], False),
-            ("hs_code",    "الرمز",     COL_WEIGHTS['code'],  True),
-            ("item_name",  "الصنف",     COL_WEIGHTS['name'],  True),
-            ("version",    "النسخة",    COL_WEIGHTS['ver'],   True),
-            ("circular_no","التعميم",   COL_WEIGHTS['circ'],  True),
+            ("_check",      "☑",       COL_WEIGHTS['check'], False),
+            ("hs_code",     "الرمز",   COL_WEIGHTS['code'],  True),
+            ("item_name",   "الصنف",   COL_WEIGHTS['name'],  True),
+            ("version",     "النسخة",  COL_WEIGHTS['ver'],   True),
+            ("circular_no", "التعميم", COL_WEIGHTS['circ'],  True),
         ]
-
         for key, title, weight, sortable in self.columns:
-            lbl = make_label(
-                title,
-                halign='center', valign='middle',
-                color=COLOR_GOLD_DARK, font_size=dp(12), bold=True,
-                size_hint_x=weight,
-            )
+            lbl = make_label(title, halign='center', valign='middle',
+                             color=COLOR_GOLD_DARK, font_size=dp(12), bold=True,
+                             size_hint_x=weight)
             lbl.bind(size=lambda s, v: setattr(s, 'text_size', v))
             lbl._col_key = key
             lbl._sortable = sortable
@@ -116,36 +107,21 @@ class TableHeader(BoxLayout):
                 child.text = ar(base) if base else base
 
 
-# ═══════════════════════════════════════════════════════════
-# خلية نصية قابلة للتمرير (للنصوص الطويلة)
-# ═══════════════════════════════════════════════════════════
 class ScrollableCell(ScrollView):
     def __init__(self, halign='right', color=COLOR_TEXT, bold=False, **kw):
         super().__init__(**kw)
         self.do_scroll_x = False
         self.do_scroll_y = True
-        self.bar_width = dp(2)           # شريط تمرير رفيع جداً
+        self.bar_width = dp(2)
         self.bar_color = (0.6, 0.6, 0.6, 0.4)
         self.bar_inactive_color = (0.6, 0.6, 0.6, 0.1)
-
-        self.lbl = Label(
-            text="",
-            halign=halign, valign='top',
-            color=color,
-            bold=bold,
-            font_size=dp(13),
-            size_hint_y=None,
-            shorten=False,
-        )
+        self.lbl = Label(text="", halign=halign, valign='top',
+                         color=color, bold=bold, font_size=dp(13),
+                         size_hint_y=None, shorten=False)
         if FONT:
             self.lbl.font_name = FONT
-
-        # اجعل النص يلتف ويزداد طوله تلقائياً
-        self.lbl.bind(
-            width=lambda s, w: setattr(s, 'text_size', (w, None)))
-        self.lbl.bind(
-            texture_size=lambda s, ts: setattr(s, 'height', ts[1]))
-
+        self.lbl.bind(width=lambda s, w: setattr(s, 'text_size', (w, None)))
+        self.lbl.bind(texture_size=lambda s, ts: setattr(s, 'height', ts[1]))
         self.add_widget(self.lbl)
 
     @property
@@ -160,9 +136,6 @@ class ScrollableCell(ScrollView):
         self.lbl.color = color
 
 
-# ═══════════════════════════════════════════════════════════
-# صف الجدول — ارتفاع ثابت + خلايا قابلة للتمرير
-# ═══════════════════════════════════════════════════════════
 class TableRow(RecycleDataViewBehavior, BoxLayout):
     index = NumericProperty(0)
     selected = BooleanProperty(False)
@@ -190,58 +163,40 @@ class TableRow(RecycleDataViewBehavior, BoxLayout):
             self._bg = Rectangle(pos=self.pos, size=self.size)
             Color(*COLOR_BORDER)
             self._line = Line(points=[], width=1.0)
-
         self.bind(pos=self._upd_bg, size=self._upd_bg)
 
-        # CheckBox
-        self.check_btn = CheckBox(
-            size_hint_x=COL_WEIGHTS['check'],
-            color=COLOR_GOLD_DARK,
-            active=False,
-        )
+        self.check_btn = CheckBox(size_hint_x=COL_WEIGHTS['check'],
+                                   color=COLOR_GOLD_DARK, active=False)
         self.check_btn.row_ref = self
         self.check_btn.bind(active=self._on_check_change)
         self.add_widget(self.check_btn)
 
-        # ★ خلية الرمز (نص عادي — لا يحتاج تمرير)
-        self.code_lbl = self._make_plain_cell(
-            COL_WEIGHTS['code'], bold=True, color=COLOR_GOLD_DARK, halign='center')
+        self.code_lbl = self._make_plain_cell(COL_WEIGHTS['code'], bold=True,
+                                               color=COLOR_GOLD_DARK, halign='center')
         self.add_widget(self.code_lbl)
 
-        # ★ خلية الصنف: قابلة للتمرير (للنصوص الطويلة)
         self.name_box = BoxLayout(size_hint_x=COL_WEIGHTS['name'])
-        self.name_cell = ScrollableCell(
-            halign='right', color=COLOR_TEXT, bold=False,
-            size_hint=(1, 1))
+        self.name_cell = ScrollableCell(halign='right', color=COLOR_TEXT,
+                                         bold=False, size_hint=(1, 1))
         self.name_box.add_widget(self.name_cell)
         self.add_widget(self.name_box)
 
-        # ★ خلية النسخة (نص عادي)
-        self.version_lbl = self._make_plain_cell(
-            COL_WEIGHTS['ver'], bold=False, color=COLOR_TEXT_MUTED, halign='center')
+        self.version_lbl = self._make_plain_cell(COL_WEIGHTS['ver'], bold=False,
+                                                  color=COLOR_TEXT_MUTED, halign='center')
         self.add_widget(self.version_lbl)
 
-        # ★ خلية التعميم: قابلة للتمرير
         self.circ_box = BoxLayout(size_hint_x=COL_WEIGHTS['circ'])
-        self.circ_cell = ScrollableCell(
-            halign='right', color=COLOR_TEXT_DIM, bold=False,
-            size_hint=(1, 1))
+        self.circ_cell = ScrollableCell(halign='right', color=COLOR_TEXT_DIM,
+                                         bold=False, size_hint=(1, 1))
         self.circ_box.add_widget(self.circ_cell)
         self.add_widget(self.circ_box)
 
-        # ربط النقر على الخلايا (باستثناء خلايا التمرير لتجنب التعارض)
         for w in (self.code_lbl, self.version_lbl):
             w.bind(on_touch_down=self._on_cell_touch)
 
     def _make_plain_cell(self, weight, bold=False, color=COLOR_TEXT, halign='center'):
-        lbl = Label(
-            text="",
-            halign=halign, valign='middle',
-            color=color, font_size=dp(13),
-            bold=bold,
-            size_hint_x=weight,
-            shorten=False,
-        )
+        lbl = Label(text="", halign=halign, valign='middle', color=color,
+                    font_size=dp(13), bold=bold, size_hint_x=weight, shorten=False)
         if FONT:
             lbl.font_name = FONT
         lbl.bind(size=lambda s, v: setattr(s, 'text_size', (v[0] - dp(8), None)))
@@ -250,10 +205,8 @@ class TableRow(RecycleDataViewBehavior, BoxLayout):
     def _upd_bg(self, *a):
         self._bg.pos = self.pos
         self._bg.size = self.size
-        self._line.points = [
-            self.x + dp(2), self.y,
-            self.x + self.width - dp(2), self.y,
-        ]
+        self._line.points = [self.x + dp(2), self.y,
+                             self.x + self.width - dp(2), self.y]
 
     def _paint_bg(self):
         if self.selected:
@@ -264,19 +217,15 @@ class TableRow(RecycleDataViewBehavior, BoxLayout):
             bg_color = (0.92, 0.96, 1.0, 1) if self.is_even else (0.96, 0.98, 1.0, 1)
         else:
             bg_color = COLOR_ROW if self.is_even else COLOR_ROW_ALT
-
         self.canvas.before.clear()
         with self.canvas.before:
             Color(*bg_color)
             self._bg = Rectangle(pos=self.pos, size=self.size)
             Color(*COLOR_BORDER)
-            self._line = Line(
-                points=[
-                    self.x + dp(2), self.y,
-                    self.x + self.width - dp(2), self.y,
-                ],
-                width=1.0,
-            )
+            self._line = Line(points=[
+                self.x + dp(2), self.y,
+                self.x + self.width - dp(2), self.y,
+            ], width=1.0)
 
     def _on_check_change(self, checkbox, is_active):
         self.selected = is_active
@@ -305,20 +254,16 @@ class TableRow(RecycleDataViewBehavior, BoxLayout):
         self.on_check_toggle = data.get('on_check_toggle')
 
         self.code_lbl.text = self.hs_code
-        
         if self.no_name:
             self.name_cell.text = ar("بدون وصف")
             self.name_cell.set_color(COLOR_DANGER)
         else:
             self.name_cell.text = ar(self.item_name)
             self.name_cell.set_color(COLOR_TEXT)
-            
         self.version_lbl.text = self.version_text
         self.circ_cell.text = ar(self.circular_text)
 
-        # ★ ارتفاع ثابت دائماً
         self.height = ROW_HEIGHT
-
         is_sel = bool(data.get('selected', False))
         self.check_btn.active = is_sel
         self.selected = is_sel
@@ -328,9 +273,6 @@ class TableRow(RecycleDataViewBehavior, BoxLayout):
         return super().refresh_view_attrs(rv, index, data)
 
 
-# ═══════════════════════════════════════════════════════════
-# KV
-# ═══════════════════════════════════════════════════════════
 KV_RESULT_TABLE = '''
 <ResultTable>:
     viewclass: 'TableRow'
@@ -344,13 +286,9 @@ KV_RESULT_TABLE = '''
         height: self.minimum_height
         spacing: 0
 '''
-
 Builder.load_string(KV_RESULT_TABLE)
 
 
-# ═══════════════════════════════════════════════════════════
-# ResultTable
-# ═══════════════════════════════════════════════════════════
 class ResultTable(RecycleView):
     def __init__(self, on_row_click=None, on_check_toggle=None, **kw):
         super().__init__(**kw)
@@ -372,10 +310,9 @@ class ResultTable(RecycleView):
         rows = self._all_rows
         if self._sort_key:
             def sort_val(r):
-                v = r.get(self._sort_key) if hasattr(r, 'get') else None
+                v = _row_get(r, self._sort_key, "")
                 return str(v).lower() if v is not None else ""
             rows = sorted(rows, key=sort_val, reverse=not self._sort_asc)
-
         data = []
         for r in rows:
             d = self._adapter(r)
@@ -383,7 +320,6 @@ class ResultTable(RecycleView):
             d['on_check_toggle'] = self.on_check_toggle_cb
             d['height'] = ROW_HEIGHT
             data.append(d)
-
         self.data = data
 
     def apply_sort(self, key, ascending):
@@ -407,24 +343,16 @@ class ResultTable(RecycleView):
         self.set_all_selected(False)
 
 
-# ═══════════════════════════════════════════════════════════
-# ResultsTableContainer
-# ═══════════════════════════════════════════════════════════
 class ResultsTableContainer(BoxLayout):
     def __init__(self, on_row_click=None, on_check_toggle=None, **kw):
         super().__init__(**kw)
         self.orientation = 'vertical'
         self.spacing = 0
         self.padding = 0
-
-        self.table = ResultTable(
-            on_row_click=on_row_click,
-            on_check_toggle=on_check_toggle,
-            size_hint_y=1,
-        )
-
+        self.table = ResultTable(on_row_click=on_row_click,
+                                  on_check_toggle=on_check_toggle,
+                                  size_hint_y=1)
         self.header = TableHeader(on_sort=self._on_sort)
-
         self.add_widget(self.header)
         self.add_widget(self.table)
 
@@ -435,19 +363,19 @@ class ResultsTableContainer(BoxLayout):
         try:
             if key == 'hs_code':
                 t._all_rows.sort(
-                    key=lambda r: str(r.get('hs_code') if hasattr(r, 'get') else r['hs_code']).lower(),
+                    key=lambda r: str(_row_get(r, 'hs_code', '') or '').lower(),
                     reverse=not ascending)
             elif key == 'item_name':
                 t._all_rows.sort(
-                    key=lambda r: str((r.get('item_name') if hasattr(r, 'get') else '') or '').lower(),
+                    key=lambda r: str(_row_get(r, 'item_name', '') or '').lower(),
                     reverse=not ascending)
             elif key == 'version':
                 t._all_rows.sort(
-                    key=lambda r: (r.get('version') if hasattr(r, 'get') else 0) or 0,
+                    key=lambda r: _row_get(r, 'version', 0) or 0,
                     reverse=not ascending)
             elif key == 'circular_no':
                 t._all_rows.sort(
-                    key=lambda r: str((r.get('circular_no') if hasattr(r, 'get') else '') or '').lower(),
+                    key=lambda r: str(_row_get(r, 'circular_no', '') or '').lower(),
                     reverse=not ascending)
             t._sort_key = key
             t._sort_asc = ascending
@@ -456,6 +384,4 @@ class ResultsTableContainer(BoxLayout):
             print("sort error:", e)
 
 
-# ✅ تسجيل TableRow
-from kivy.factory import Factory
 Factory.register('TableRow', cls=TableRow)

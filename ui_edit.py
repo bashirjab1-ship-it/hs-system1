@@ -16,16 +16,16 @@ from config import (
 )
 from utils import (
     ar, make_label, make_input, make_button,
-    add_dark_bg, add_bordered_bg, show_popup_msg,
+    add_dark_bg, add_bordered_bg, show_popup_msg, _row_get,
 )
 from database import (
     get_catalog, get_next_version, get_item_name,
-    hs_code_exists,                       # ✅ جديد
+    hs_code_exists,
 )
 from archive import (
     save_new_or_new_version, update_in_place,
     bulk_save_versions, bulk_update_in_place,
-    rename_hs_code,                       # ✅ جديد
+    rename_hs_code,
 )
 
 
@@ -52,11 +52,11 @@ class EditScreen(Screen):
         self.fields = {}
         self.mode = "idle"
         self._last_focused_field = None
+        self._hs_check_ev = None
 
         root = BoxLayout(orientation='vertical', padding=dp(3), spacing=dp(4))
         add_dark_bg(root, COLOR_BG_APP)
 
-        # ─── شريط العنوان ───
         title_bar = BoxLayout(size_hint_y=None, height=dp(32))
         add_bordered_bg(title_bar, (0.16, 0.19, 0.27, 1), COLOR_BORDER)
         self.mode_lbl = make_label("🆕  إضافة رمز جديد",
@@ -68,7 +68,6 @@ class EditScreen(Screen):
 
         top_scroll = ScrollView(size_hint_y=1)
         top_scroll.bar_width = dp(4)
-
         top_content = BoxLayout(orientation='vertical', spacing=dp(2),
                                 size_hint_y=None, padding=0)
         top_content.bind(minimum_height=top_content.setter('height'))
@@ -95,7 +94,6 @@ class EditScreen(Screen):
                              color=COLOR_GOLD, font_size=dp(11), bold=True)
             lbl.bind(size=lambda s, v: setattr(s, 'text_size', v))
             col.add_widget(lbl)
-
             ti = make_input("", multiline=False,
                             size_hint_y=None, height=dp(34), readonly=ro)
             ti.padding = [dp(4), dp(4), dp(4), dp(4)]
@@ -106,18 +104,14 @@ class EditScreen(Screen):
             ti.bind(focus=self._on_field_focus)
             ti.field_key = key
             col.add_widget(ti)
-
-            # ✅ ربط حدث الكتابة لفحص فوري (بدون أي عنصر إضافي)
             if key == "hs_code":
                 ti.bind(text=self._on_hs_code_changed)
-
             form.add_widget(col)
 
         form_panel.add_widget(form)
         top_content.add_widget(form_panel)
 
-        self.version_lbl = make_label("",
-                                      size_hint_y=None, height=dp(22),
+        self.version_lbl = make_label("", size_hint_y=None, height=dp(22),
                                       halign='center', valign='middle',
                                       color=(0.6, 0.9, 1, 1), font_size=dp(12), bold=True)
         self.version_lbl.bind(size=lambda s, v: setattr(s, 'text_size', v))
@@ -146,9 +140,7 @@ class EditScreen(Screen):
                                       size_hint_y=None, height=0,
                                       spacing=dp(2), padding=dp(6))
         add_bordered_bg(self.selected_box, (0.13, 0.16, 0.22, 1), COLOR_BORDER)
-
-        self.selected_scroll = ScrollView(size_hint_y=None, height=0,
-                                          bar_width=dp(4))
+        self.selected_scroll = ScrollView(size_hint_y=None, height=0, bar_width=dp(4))
         self.selected_scroll.add_widget(self.selected_box)
         root.add_widget(self.selected_scroll)
 
@@ -156,54 +148,40 @@ class EditScreen(Screen):
         btn_fix.bind(on_press=self.do_fix)
         btn_clear.bind(on_press=self.do_clear)
         btn_cancel.bind(on_press=self.goto_search)
-
         self.add_widget(root)
 
-    # ═══════════════════════════════════════════════════════
-    # التركيز والفحص الفوري
-    # ═══════════════════════════════════════════════════════
     def _on_field_focus(self, instance, value):
         if value:
             self._last_focused_field = instance.field_key
 
     def _get_original_hs_code(self):
-        """الرمز الأصلي للسجل المحدد حالياً"""
         if APP_STATE.selected_rows:
             return next(iter(APP_STATE.selected_rows.keys()), None)
         return None
 
     def _on_hs_code_changed(self, instance, value):
-        """
-        ✅ فحص بصري فقط — لا نصوص إضافية، لا تغيير في التخطيط
-        🟢 أخضر: الرمز متاح
-        🔴 أحمر: الرمز مستخدم مسبقاً
-        ⚪ أبيض: لا تغيير أو وضع إضافة
-        """
+        if self._hs_check_ev:
+            self._hs_check_ev.cancel()
+        self._hs_check_ev = Clock.schedule_once(
+            lambda dt: self._do_check_hs(instance, value), 0.3)
+
+    def _do_check_hs(self, instance, value):
         new_code = (value or "").strip()
         old_code = self._get_original_hs_code()
-
-        # لم يتغير شيء أو وضع إضافة
         if not new_code or not old_code or new_code == old_code:
             instance.background_color = (1, 1, 1, 1)
             return
-
-        # فحص التكرار (نتجاهل الأرشيف التاريخي)
         exists, _tbl = hs_code_exists(new_code, exclude_history=True)
-
         if exists:
-            instance.background_color = (1, 0.75, 0.75, 1)   # 🔴
+            instance.background_color = (1, 0.75, 0.75, 1)
         else:
-            instance.background_color = (0.85, 1, 0.85, 1)   # 🟢
+            instance.background_color = (0.85, 1, 0.85, 1)
 
-    # ═══════════════════════════════════════════════════════
-    # التنقل
-    # ═══════════════════════════════════════════════════════
     def goto_search(self, *a):
         for key, ti in self.fields.items():
             if ti.focus:
                 self._last_focused_field = key
                 break
-
         if self.sm:
             self.sm.current = "search"
             try:
@@ -236,13 +214,9 @@ class EditScreen(Screen):
             ti.background_color = (1, 1, 1, 1)
             ti.foreground_color = (0, 0, 0, 1)
 
-    # ═══════════════════════════════════════════════════════
-    # تحديث الحالة
-    # ═══════════════════════════════════════════════════════
     def refresh_from_state(self):
         sel = APP_STATE.selected_rows
         self.selected_box.clear_widgets()
-
         if not sel:
             self.mode = "idle"
             self.mode_lbl.text = ar("🆕  وضع الإضافة  —  املأ الحقول ثم اضغط حفظ")
@@ -257,32 +231,26 @@ class EditScreen(Screen):
         if len(sel) == 1:
             self.mode = "single"
             hs_code, row = next(iter(sel.items()))
-
             cat = get_catalog(hs_code)
             if cat:
                 self.mode_lbl.text = ar(f"✏️  تعديل السجل:  {hs_code}")
             else:
                 self.mode_lbl.text = ar(f"⚠️  رمز بلا وصف:  {hs_code}")
-
             self._build_selected_header(sel)
             self.fill_fields(row)
-
-            # ✅ hs_code قابل للتعديل في السجل المفرد
             self._set_readonly_style("hs_code", False)
             self._set_readonly_style("item_name", False)
             self._set_readonly_style("fee_category", False)
-
             nxt = get_next_version(hs_code)
             self.version_lbl.text = ar(f"🏷️  سيُحفظ كـ نسخة رقم {nxt}")
             return
 
-        # وضع التعدد
         self.mode = "multi"
         self.mode_lbl.text = ar(f"✏️  تعديل جماعي لـ {len(sel)} سجل")
         self._build_selected_header(sel)
         self.clear_fields()
         for k in self.READONLY_IN_EDIT:
-            self._set_readonly_style(k, True)   # 🔒 مقفل في التعدد
+            self._set_readonly_style(k, True)
         self.version_lbl.text = ar("🏷️  سيُحفظ كنسخة جديدة لكل سجل")
 
     def _build_selected_header(self, sel):
@@ -293,7 +261,6 @@ class EditScreen(Screen):
                            color=COLOR_GOLD, font_size=dp(13), bold=True)
         title.bind(size=lambda s, v: setattr(s, 'text_size', v))
         self.selected_box.add_widget(title)
-
         max_show = min(len(sel), 3)
         for i, (code, row) in enumerate(sel.items()):
             if i >= max_show:
@@ -305,7 +272,7 @@ class EditScreen(Screen):
                 self.selected_box.add_widget(extra)
                 break
             name = get_item_name(code)
-            ver = row.get("version", 1) if hasattr(row, 'get') else 1
+            ver = _row_get(row, "version", 1) or 1
             line = make_label(
                 f"🔖 {code}   ▸   {name}   ▸   🏷️ نسخة {ver}",
                 size_hint_y=None, height=dp(24),
@@ -313,25 +280,20 @@ class EditScreen(Screen):
                 color=(0.85, 0.9, 1, 1), font_size=dp(12))
             line.bind(size=lambda s, v: setattr(s, 'text_size', v))
             self.selected_box.add_widget(line)
-
         total_h = dp(26) + dp(24) * min(len(sel), max_show + 1) + dp(12)
         self.selected_box.height = total_h
         self.selected_scroll.height = min(total_h + dp(6), dp(150))
 
     def fill_fields(self, row):
-        hs_code = row.get("hs_code") if hasattr(row, 'get') else row["hs_code"]
+        hs_code = _row_get(row, "hs_code", "") or ""
         cat = get_catalog(hs_code)
-
         for key, _, _ in self.FIELDS_DEF:
             if key == "item_name":
                 value = cat["item_name"] if cat and cat["item_name"] else ""
             elif key == "fee_category":
                 value = cat["fee_category"] if cat and cat["fee_category"] else ""
             else:
-                try:
-                    value = row[key] if key in row.keys() else None
-                except Exception:
-                    value = None
+                value = _row_get(row, key, None)
             self.fields[key].text = str(value) if value is not None else ""
 
     def clear_fields(self):
@@ -350,24 +312,18 @@ class EditScreen(Screen):
                     result[k] = val
         return result
 
-    # ═══════════════════════════════════════════════════════
-    # 💾 الحفظ
-    # ═══════════════════════════════════════════════════════
     def do_save(self, *a):
         if self.mode == "idle":
             hs = self.fields["hs_code"].text.strip()
             if not hs:
                 show_popup_msg("تنبيه", "⚠️ أدخل رمز النظام المنسق")
                 return
-
-            # ✅ فحص التكرار قبل الإضافة
             exists, tbl = hs_code_exists(hs)
             if exists:
                 show_popup_msg("خطأ",
                     f"❌ الرمز «{hs}» موجود مسبقاً في {tbl}\n"
                     f"استخدم التصحيح المباشر لتعديله.")
                 return
-
             name = self.fields["item_name"].text.strip()
             if not name:
                 show_popup_msg("تنبيه", "⚠️ أدخل وصف الصنف")
@@ -381,23 +337,18 @@ class EditScreen(Screen):
             else:
                 show_popup_msg("نجاح", f"✅ تمت إضافة الرمز {hs} (نسخة 1)")
             self.do_clear()
-
         elif self.mode == "single":
             old_code = next(iter(APP_STATE.selected_rows.keys()))
             new_code = self.fields["hs_code"].text.strip()
-
             if not new_code:
                 show_popup_msg("تنبيه", "⚠️ لا يمكن ترك رمز النظام فارغاً")
                 return
-
-            # 🔁 إن غيّر الرمز → أعد التسمية أولاً
             if new_code != old_code:
                 ok, msg = rename_hs_code(old_code, new_code)
                 if not ok:
                     show_popup_msg("خطأ", f"❌ {msg}")
                     return
                 old_code = new_code
-
             new_ver = save_new_or_new_version(old_code, self._values_dict())
             if new_ver < 0:
                 show_popup_msg("خطأ", "❌ فشل الحفظ")
@@ -405,7 +356,6 @@ class EditScreen(Screen):
             show_popup_msg("نجاح", f"✅ تم حفظ نسخة {new_ver} للرمز {old_code}")
             APP_STATE.selected_rows.clear()
             self.goto_search()
-
         elif self.mode == "multi":
             codes = list(APP_STATE.selected_rows.keys())
             fields_dict = self._non_empty_fields()
@@ -420,24 +370,17 @@ class EditScreen(Screen):
             APP_STATE.selected_rows.clear()
             self.goto_search()
 
-    # ═══════════════════════════════════════════════════════
-    # ✏️ التصحيح المباشر
-    # ═══════════════════════════════════════════════════════
     def do_fix(self, *a):
         if self.mode == "idle":
             show_popup_msg("تنبيه", "⚠️ التصحيح المباشر متاح للسجلات المحفوظة فقط")
             return
-
         if self.mode == "single":
             old_code = next(iter(APP_STATE.selected_rows.keys()))
             new_code = self.fields["hs_code"].text.strip()
-
             if not new_code:
                 show_popup_msg("تنبيه", "⚠️ لا يمكن ترك رمز النظام فارغاً")
                 return
-
             cat = get_catalog(old_code)
-
             if not cat:
                 new_ver = save_new_or_new_version(old_code, self._values_dict())
                 if new_ver > 0:
@@ -447,15 +390,12 @@ class EditScreen(Screen):
                 else:
                     show_popup_msg("خطأ", "❌ فشل الحفظ")
                 return
-
-            # 🔁 إن غيّر الرمز → أعد التسمية أولاً
             if new_code != old_code:
                 ok, msg = rename_hs_code(old_code, new_code)
                 if not ok:
                     show_popup_msg("خطأ", f"❌ {msg}")
                     return
                 old_code = new_code
-
             if update_in_place(old_code, self._values_dict()):
                 self._reload_updated_row(old_code)
                 show_popup_msg("نجاح", f"✅ تم التصحيح المباشر للرمز {old_code}")
@@ -463,7 +403,6 @@ class EditScreen(Screen):
                 self.goto_search()
             else:
                 show_popup_msg("خطأ", "❌ فشل التصحيح")
-
         elif self.mode == "multi":
             codes = list(APP_STATE.selected_rows.keys())
             fields_dict = self._non_empty_fields()
@@ -481,7 +420,6 @@ class EditScreen(Screen):
             self.goto_search()
 
     def _reload_updated_row(self, hs_code):
-        """إعادة تحميل البيانات المُحدَّثة بعد التصحيح"""
         try:
             from database import get_conn
             conn = get_conn()
@@ -492,7 +430,6 @@ class EditScreen(Screen):
                       (hs_code,))
             cat = c.fetchone()
             conn.close()
-
             if current:
                 row = {k: current[k] for k in current.keys()}
                 if cat:

@@ -3,6 +3,7 @@
 
 import os
 import re
+from functools import lru_cache
 import arabic_reshaper
 from bidi.algorithm import get_display
 
@@ -11,7 +12,6 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.widget import Widget
 from kivy.uix.popup import Popup
 from kivy.metrics import dp
 from kivy.graphics import Color, Rectangle, Line, RoundedRectangle
@@ -23,13 +23,12 @@ from config import (
     COLOR_BG_ELEVATED,
 )
 
-# ===================== تحميل الخط =====================
 FONT = None
 if os.path.exists(ARABIC_FONT_REGULAR):
     LabelBase.register(
         name='ArabicFont',
         fn_regular=ARABIC_FONT_REGULAR,
-        fn_bold=ARABIC_FONT_BOLD if os.path.exists(ARABIC_FONT_BOLD) else ARABIC_FONT_REGULAR
+        fn_bold=ARABIC_FONT_BOLD if os.path.exists(ARABIC_FONT_BOLD) else ARABIC_FONT_REGULAR,
     )
     FONT = "ArabicFont"
     print(f"✅ تم تحميل الخط: {ARABIC_FONT_REGULAR}")
@@ -37,8 +36,8 @@ else:
     print("⚠️ لم يتم العثور على الخط العربي")
 
 
+@lru_cache(maxsize=4096)
 def ar(text):
-    """تعريب النص العربي"""
     if text is None:
         return ""
     text = str(text)
@@ -48,7 +47,6 @@ def ar(text):
         return text
 
 
-# ===================== دوال بناء الواجهة =====================
 def make_label(text, **kwargs):
     kwargs.setdefault('color', COLOR_TEXT)
     lbl = Label(text=ar(text), **kwargs)
@@ -81,7 +79,6 @@ def make_button(text, **kwargs):
     return btn
 
 
-# ===================== الخلفيات والإطارات =====================
 def add_dark_bg(widget, color=COLOR_BG_PANEL):
     with widget.canvas.before:
         Color(*color)
@@ -112,12 +109,10 @@ def add_classic_frame(widget, bg_color=COLOR_BG_SURFACE,
         Color(*bg_color)
         bg = Rectangle(pos=widget.pos, size=widget.size)
         Color(*outer_color)
-        outer = Line(rectangle=(widget.x, widget.y,
-                                widget.width, widget.height), width=1.4)
+        outer = Line(rectangle=(widget.x, widget.y, widget.width, widget.height), width=1.4)
         Color(*inner_color)
         inner = Line(rectangle=(widget.x + dp(3), widget.y + dp(3),
-                                widget.width - dp(6), widget.height - dp(6)),
-                     width=0.8)
+                                widget.width - dp(6), widget.height - dp(6)), width=0.8)
     def upd(inst, val):
         bg.pos = inst.pos
         bg.size = inst.size
@@ -140,16 +135,13 @@ def add_hairline(widget, color=COLOR_BORDER_SOFT, thickness=1, position="top"):
 
 def add_rounded_bg(widget, bg_color=COLOR_BG_PANEL,
                    border_color=None, radius=dp(8), border_width=1.2):
-    """خلفية مدوّرة الحواف مع حدود اختيارية"""
     with widget.canvas.before:
         Color(*bg_color)
-        rect = RoundedRectangle(pos=widget.pos, size=widget.size,
-                                radius=[radius])
+        rect = RoundedRectangle(pos=widget.pos, size=widget.size, radius=[radius])
     def upd(inst, val):
         rect.pos = inst.pos
         rect.size = inst.size
     widget.bind(pos=upd, size=upd)
-
     if border_color:
         with widget.canvas.after:
             Color(*border_color)
@@ -163,7 +155,6 @@ def add_rounded_bg(widget, bg_color=COLOR_BG_PANEL,
         widget.bind(pos=upd_border, size=upd_border)
 
 
-# ===================== عناصر جاهزة =====================
 def make_section_title(text):
     box = BoxLayout(size_hint_y=None, height=dp(36), padding=[dp(6), dp(2)])
     add_dark_bg(box, (0.16, 0.19, 0.27, 1))
@@ -186,13 +177,12 @@ def show_popup_msg(title, msg, size=(0.85, 0.28)):
                   title_color=COLOR_GOLD, title_size=dp(16),
                   content=content, size_hint=size,
                   background_color=COLOR_BG_POPUP,
-                  background='', separator_color=COLOR_GOLD)
+                  separator_color=COLOR_GOLD)
     popup.open()
     return popup
 
 
 def _row_get(row, key, default=None):
-    """قراءة آمنة من sqlite3.Row أو dict"""
     try:
         if hasattr(row, 'keys') and key in row.keys():
             return row[key]
@@ -203,12 +193,8 @@ def _row_get(row, key, default=None):
     return default
 
 
-# ===================== تطبيع عربي للبحث =====================
-
-# خريطة الأرقام العربية إلى لاتينية
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
-# خريطة الحروف للتطبيع
 _AR_NORMALIZE_MAP = str.maketrans({
     'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا',
     'ى': 'ي', 'ئ': 'ي',
@@ -218,26 +204,15 @@ _AR_NORMALIZE_MAP = str.maketrans({
     'ی': 'ي',
 })
 
-# الأنماط المطلوب حذفها
 _DIACRITICS_RE = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06ED]')
-_BRACKETS_RE   = re.compile(r'[\(\)\[\]\{\}<>«»"\u201C\u201D\u2018\u2019]')
-_PUNCT_RE      = re.compile(r'[،؛:.,!?؟ـ\-_/\\|*+#@$%^&~`+=]')
-_SPACES_RE     = re.compile(r'\s+')
+_BRACKETS_RE = re.compile(r'[\(\)\[\]\{\}<>«»"\u201C\u201D\u2018\u2019]')
+_PUNCT_RE = re.compile(r'[،؛:.,!?؟ـ\-_/\\|*+#@$%^&~`+=]')
+_SPACES_RE = re.compile(r'\s+')
 
 
 def normalize_arabic(text):
-    """
-    تطبيع النص العربي للبحث:
-    - توحيد الأرقام العربية
-    - توحيد الهمزات (أ/إ/آ → ا)
-    - توحيد الياء (ى → ي)
-    - توحيد التاء المربوطة (ة → ه)
-    - إزالة التشكيل والأقواس والرموز
-    - توحيد المسافات
-    """
     if not text:
         return ""
-
     text = str(text)
     text = text.translate(_ARABIC_DIGITS)
     text = text.translate(_AR_NORMALIZE_MAP)
@@ -245,5 +220,4 @@ def normalize_arabic(text):
     text = _BRACKETS_RE.sub(' ', text)
     text = _PUNCT_RE.sub(' ', text)
     text = _SPACES_RE.sub(' ', text).strip()
-
     return text
