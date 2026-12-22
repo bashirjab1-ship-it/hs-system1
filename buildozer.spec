@@ -1,14 +1,12 @@
 [app]
 title = نظام الرموز المنسقة
 package.name = hssystem
-[app]
-
 package.domain = org.example
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ttf
 version = 0.1
 
-requirements = python3==3.11.5,hostpython3==3.11.5,kivy==2.3.0,openpyxl,arabic-reshaper,python-bidi,plyer
+requirements = python3==3.10.12,hostpython3==3.10.12,kivy==2.3.0,openpyxl,arabic-reshaper,python-bidi,plyer
 
 orientation = portrait
 android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
