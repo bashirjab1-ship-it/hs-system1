@@ -9,6 +9,7 @@ from kivy.uix.textinput import TextInput
 from kivy.metrics import dp
 from kivy.core.window import Window
 from kivy.clock import Clock
+from kivy.utils import platform
 
 from config import COLOR_BG_APP
 from database import init_db
@@ -45,6 +46,19 @@ class FocusKeeper:
 
 
 class HSApp(App):
+    def on_start(self):
+        """طلب الصلاحيات عند بدء التطبيق (Android)"""
+        if platform == "android":
+            try:
+                from android.permissions import request_permissions, Permission
+                request_permissions([
+                    Permission.READ_EXTERNAL_STORAGE,
+                    Permission.WRITE_EXTERNAL_STORAGE,
+                    Permission.MANAGE_EXTERNAL_STORAGE,
+                ])
+            except Exception as e:
+                print("⚠️ request_permissions:", e)
+
     def build(self):
         Window.clearcolor = COLOR_BG_APP
         Window.softinput_mode = "below_target"
