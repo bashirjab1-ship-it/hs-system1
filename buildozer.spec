@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ttf,csv
 version = 0.1
 
-
+requirements = python3,kivy==2.3.0,arabic-reshaper,python-bidi==0.4.2,plyer
 
 orientation = portrait
 android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
@@ -19,6 +19,6 @@ android.archs = arm64-v8a
 android.build_tools_version = 34.0.0
 android.skip_update = False
 p4a.branch = develop
-requirements = python3,kivy==2.3.0,arabic-reshaper,python-bidi==0.4.2,plyer,pyjnius==1.9.0
+
 [buildozer]
 log_level = 2
