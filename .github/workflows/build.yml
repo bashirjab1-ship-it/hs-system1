@@ -31,19 +31,17 @@ jobs:
           git zip unzip openjdk-17-jdk \
           autoconf libtool pkg-config \
           zlib1g-dev libncurses5-dev libncursesw5-dev \
-          libtinfo5 cmake libffi-dev libssl-dev
+          libtinfo5 cmake libffi-dev libssl-dev libltdl-dev
 
     - name: Install Buildozer & Dependencies
       run: |
         pip install --upgrade pip
         pip install buildozer "Cython<3.0" "setuptools<71.0.0"
 
-    # ✅ التنظيف أولاً
     - name: Clean build cache
       run: |
         rm -rf .buildozer bin
 
-    # ✅ ثم إنشاء sdkmanager بعد التنظيف مباشرة
     - name: Setup sdkmanager for Buildozer
       run: |
         SDK_ROOT=$HOME/.buildozer/android/platform/android-sdk
@@ -51,7 +49,7 @@ jobs:
         mkdir -p $SDK_ROOT/tools/bin
 
         if [ ! -f "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
+          wget -q https://google.com -O /tmp/cmdline-tools.zip
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
           mv /tmp/cmdline-tools/cmdline-tools/* $SDK_ROOT/cmdline-tools/latest/
           rm -rf /tmp/cmdline-tools /tmp/cmdline-tools.zip
