@@ -21,6 +21,6 @@ android.build_tools_version = 34.0.0
 android.skip_update = False
 
 p4a.branch = master
-
+android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,MANAGE_EXTERNAL_STORAGE
 [buildozer]
 log_level = 2
