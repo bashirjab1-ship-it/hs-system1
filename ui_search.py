@@ -8,7 +8,6 @@ from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.popup import Popup
 from kivy.uix.screenmanager import Screen
-from kivy.uix.filechooser import FileChooserListView
 from kivy.metrics import dp
 from kivy.graphics import Color, RoundedRectangle, Line, Rectangle
 from kivy.uix.label import Label
@@ -43,6 +42,9 @@ from archive import delete_item
 from csv_io import export_to_csv, import_from_csv
 
 
+# ═══════════════════════════════════════════════════════════
+# دوال مساعدة للرسم
+# ═══════════════════════════════════════════════════════════
 def _light_card(widget, radius=dp(12), shadow=True):
     with widget.canvas.before:
         if shadow:
@@ -88,6 +90,9 @@ def _add_control_border(widget, radius=dp(8), border_color=None):
     widget.bind(pos=_upd, size=_upd)
 
 
+# ═══════════════════════════════════════════════════════════
+# الشاشة
+# ═══════════════════════════════════════════════════════════
 class SearchScreen(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -182,7 +187,7 @@ class SearchScreen(Screen):
         btns_row.add_widget(btn_clear)
         control_card.add_widget(btns_row)
 
-        # بطاقة الإجراءات — صفّان
+        # بطاقة الإجراءات
         actions_card = BoxLayout(orientation='vertical',
                                  size_hint_y=None, height=dp(94),
                                  padding=[dp(10), dp(6), dp(10), dp(6)],
@@ -553,81 +558,34 @@ class SearchScreen(Screen):
 
     # ========== CSV: تصدير / استيراد ==========
     def _default_storage_path(self):
+        """المسار الافتراضي للتنزيلات"""
         if platform == "android":
             try:
                 from android.storage import primary_external_storage_path
-                return primary_external_storage_path()
+                return os.path.join(primary_external_storage_path(), "Download")
             except Exception:
-                return "/storage/emulated/0"
+                return "/storage/emulated/0/Download"
         return os.path.expanduser("~")
 
     def do_export_csv(self, *a):
-        content = BoxLayout(orientation='vertical', spacing=dp(8), padding=dp(10))
-        add_dark_bg(content, COLOR_BG_SURFACE)
-        content.add_widget(make_label("اختر مجلد التصدير:",
-                                       color=COLOR_TEXT, font_size=dp(14)))
-        fc = FileChooserListView(path=self._default_storage_path(), dirselect=True)
-        content.add_widget(fc)
-        btns = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
-        btn_ok = make_button("تصدير هنا", background_color=COLOR_SUCCESS)
-        btn_cancel = make_button("إلغاء", background_color=COLOR_BG_ELEVATED,
-                                 color=COLOR_TEXT_DIM)
-        btns.add_widget(btn_ok)
-        btns.add_widget(btn_cancel)
-        content.add_widget(btns)
-        popup = Popup(title=ar("تصدير CSV"),
-                      title_font=FONT if FONT else "Roboto",
-                      title_color=COLOR_GOLD_DARK,
-                      content=content, size_hint=(0.95, 0.90),
-                      background_color=COLOR_BG_SURFACE,
-                      separator_color=COLOR_GOLD)
-        def _export(*a):
-            folder = fc.path
-            if not folder or not os.path.isdir(folder):
-                show_popup_msg("خطأ", "❌ اختر مجلداً صالحاً")
-                return
-            path = os.path.join(folder, "hs_export.csv")
-            ok, res = export_to_csv(path)
-            popup.dismiss()
-            if ok:
-                show_popup_msg("نجاح", f"✅ تم تصدير {res} سجل إلى:\n{path}")
-            else:
-                show_popup_msg("خطأ", f"❌ فشل التصدير:\n{res}")
-        btn_ok.bind(on_press=_export)
-        btn_cancel.bind(on_press=popup.dismiss)
-        popup.open()
+        folder = self._default_storage_path()
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "hs_export.csv")
+        ok, res = export_to_csv(path)
+        if ok:
+            show_popup_msg("نجاح", f"✅ تم تصدير {res} سجل إلى:\n{path}")
+        else:
+            show_popup_msg("خطأ", f"❌ فشل التصدير:\n{res}")
 
     def do_import_csv(self, *a):
-        content = BoxLayout(orientation='vertical', spacing=dp(8), padding=dp(10))
-        add_dark_bg(content, COLOR_BG_SURFACE)
-        content.add_widget(make_label("اختر ملف CSV للاستيراد:",
-                                       color=COLOR_TEXT, font_size=dp(14)))
-        fc = FileChooserListView(path=self._default_storage_path(), filters=["*.csv"])
-        content.add_widget(fc)
-        btns = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
-        btn_ok = make_button("استيراد", background_color=COLOR_WARNING)
-        btn_cancel = make_button("إلغاء", background_color=COLOR_BG_ELEVATED,
-                                 color=COLOR_TEXT_DIM)
-        btns.add_widget(btn_ok)
-        btns.add_widget(btn_cancel)
-        content.add_widget(btns)
-        popup = Popup(title=ar("استيراد CSV"),
-                      title_font=FONT if FONT else "Roboto",
-                      title_color=COLOR_GOLD_DARK,
-                      content=content, size_hint=(0.95, 0.90),
-                      background_color=COLOR_BG_SURFACE,
-                      separator_color=COLOR_GOLD)
-        def _confirm(*a):
-            sel = fc.selection
-            if not sel:
-                show_popup_msg("تنبيه", "⚠️ اختر ملفاً أولاً")
-                return
-            file_path = sel[0]
-            popup.dismiss()
-            self._confirm_replace_import(file_path)
-        btn_ok.bind(on_press=_confirm)
-        btn_cancel.bind(on_press=popup.dismiss)
-        popup.open()
+        folder = self._default_storage_path()
+        path = os.path.join(folder, "hs_export.csv")
+        if not os.path.exists(path):
+            show_popup_msg("تنبيه",
+                f"⚠️ لم يُعثر على الملف:\n{path}\n"
+                f"ضع ملف CSV هناك أولاً.")
+            return
+        self._confirm_replace_import(path)
 
     def _confirm_replace_import(self, file_path):
         content = BoxLayout(orientation='vertical', spacing=dp(12), padding=dp(18))
@@ -656,6 +614,7 @@ class SearchScreen(Screen):
                       content=content, size_hint=(0.85, 0.45),
                       background_color=COLOR_BG_SURFACE,
                       separator_color=COLOR_GOLD)
+
         def _do_import(*a):
             popup.dismiss()
             ok, res = import_from_csv(file_path, replace=True)
@@ -665,11 +624,12 @@ class SearchScreen(Screen):
                 self.show_all()
             else:
                 show_popup_msg("خطأ", f"❌ فشل الاستيراد:\n{res}")
+
         yes.bind(on_press=_do_import)
         no.bind(on_press=popup.dismiss)
         popup.open()
 
-    # ========== باقي دوال التفاصيل والنسخ (كما هي) ==========
+    # ========== باقي دوال التفاصيل والنسخ ==========
     def open_details(self, row):
         hs_code = row["hs_code"]
         cat = get_catalog(hs_code)
