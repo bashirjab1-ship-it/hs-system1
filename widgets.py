@@ -153,12 +153,13 @@ class ArabicSpinnerOption(SpinnerOption):
 
 # ===================== TabBar =====================
 class TabBar(BoxLayout):
-    def __init__(self, sm, **kw):
+    def __init__(self, sm, on_exit=None, replace_search_with_exit=False, **kw):
         super().__init__(size_hint_y=None, height=dp(58),
                          spacing=dp(8), padding=[dp(10), dp(8)], **kw)
         self.sm = sm
+        self.on_exit = on_exit
+        self.replace_search_with_exit = replace_search_with_exit
 
-        # خلفية عاجية + ظل علوي + حد علوي ذهبي خفيف
         with self.canvas.before:
             Color(*COLOR_BG_ELEVATED)
             self._bg = Rectangle(pos=self.pos, size=self.size)
@@ -172,26 +173,36 @@ class TabBar(BoxLayout):
                 width=1.0)
         self.bind(pos=self._upd, size=self._upd)
 
-        self.btn_search = self._make_tab("البحث", active=True)
-        self.btn_edit = self._make_tab("الإدخال / التعديل", active=False)
+        if self.replace_search_with_exit:
+            self.btn_search = self._make_tab("خروج", active=False, is_exit=True)
+            self.btn_search.bind(on_press=self._handle_exit)
+        else:
+            self.btn_search = self._make_tab("البحث", active=True)
+            self.btn_search.bind(on_press=lambda x: self.switch("search"))
 
-        self.btn_search.bind(on_press=lambda x: self.switch("search"))
+        self.btn_edit = self._make_tab("الإدخال / التعديل", active=False)
         self.btn_edit.bind(on_press=lambda x: self.switch("edit"))
 
         self.add_widget(self.btn_search)
         self.add_widget(self.btn_edit)
 
-    def _make_tab(self, text, active=False):
+    def _make_tab(self, text, active=False, is_exit=False):
         radius = dp(18)
-        bg_color = COLOR_GOLD if active else COLOR_BG_SURFACE
-        bd_color = COLOR_PRIMARY_DARK if active else COLOR_BORDER
+        if is_exit:
+            bg_color = (0.72, 0.22, 0.22, 1)
+            bd_color = (0.45, 0.12, 0.12, 1)
+            txt_color = (1, 1, 1, 1)
+        else:
+            bg_color = COLOR_GOLD if active else COLOR_BG_SURFACE
+            bd_color = COLOR_PRIMARY_DARK if active else COLOR_BORDER
+            txt_color = COLOR_BG_SURFACE if active else COLOR_TEXT
 
         btn = Button(
             text=ar(text),
             background_normal='', background_down='',
             background_color=(0, 0, 0, 0),
-            color=COLOR_BG_SURFACE if active else COLOR_TEXT,
-            font_size=dp(14), bold=active,
+            color=txt_color,
+            font_size=dp(14), bold=(active or is_exit),
         )
         if FONT:
             btn.font_name = FONT
@@ -226,13 +237,18 @@ class TabBar(BoxLayout):
             btn.color = COLOR_TEXT
             btn.bold = False
 
+    def _handle_exit(self, *_args):
+        if callable(self.on_exit):
+            self.on_exit()
+
     def switch(self, name):
         if self.sm:
             self.sm.current = name
         self.update_highlight(name)
 
     def update_highlight(self, name):
-        self._style_tab(self.btn_search, active=(name == "search"))
+        if not self.replace_search_with_exit:
+            self._style_tab(self.btn_search, active=(name == "search"))
         self._style_tab(self.btn_edit, active=(name == "edit"))
 
     def _upd(self, *a):
@@ -241,6 +257,7 @@ class TabBar(BoxLayout):
         self._shadow.pos = (self.x, self.top)
         self._shadow.size = (self.width, dp(3))
         self._top_line.points = [self.x, self.top, self.right, self.top]
+
 # ═══════════════════════════════════════════════════════════
 # 🎨 مكونات كلاسيكية (حدود مزدوجة + ألوان زاهية)
 # ═══════════════════════════════════════════════════════════
