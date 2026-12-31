@@ -1,6 +1,4 @@
 # -*- coding: utf-8 -*-
-"""شاشة البحث وعرض النتائج — جدول Excel"""
-
 import os
 import re
 from pathlib import Path
@@ -64,44 +62,38 @@ from utils import (
 from widgets import add_classic_panel, make_classic_button, make_classic_input
 
 
-# ═══════════════════════════════════════════════════════════
-# تسجيل خطوط مجلد fonts (متوافق مع سطح المكتب و APK)
-# ═══════════════════════════════════════════════════════════
-FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+"""شاشة البحث وعرض النتائج — جدول Excel"""
 
-FONT_FILES = {
-    "AmiriRegular": FONTS_DIR / "Amiri-Regular.ttf",
-    "AmiriBold": FONTS_DIR / "Amiri-Bold.ttf",
-    "CairoRegular": FONTS_DIR / "Cairo-Regular.ttf",
-    "NotoSans": FONTS_DIR / "NotoSans-Regular.ttf",
-}
+from kivy.resources import resource_find, resource_add_path
 
-_REGISTERED_FONTS = None
+# أضف مسار مجلد fonts ليتمكن resource_find من العثور عليه
+resource_add_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts'))
 
+def register_arabic_font_safe():
+    if 'ArabicFont' in LabelBase._fonts:
+        return 'ArabicFont'
 
-def register_project_fonts():
-    global _REGISTERED_FONTS
-    if _REGISTERED_FONTS is not None:
-        return _REGISTERED_FONTS
-    loaded = {}
-    for name, path in FONT_FILES.items():
-        if path.exists():
+    candidates = [
+        resource_find('fonts/Amiri-Bold.ttf'),
+        resource_find('fonts/Amiri-Regular.ttf'),
+        resource_find('fonts/Cairo-Regular.ttf'),
+        resource_find('fonts/NotoSans-Regular.ttf'),
+        '/system/fonts/NotoNaskhArabic-Regular.ttf',
+        '/system/fonts/DroidNaskh-Regular.ttf',
+        '/system/fonts/NotoSansArabic-Regular.ttf',
+    ]
+    for p in candidates:
+        if p and os.path.isfile(p):
             try:
-                LabelBase.register(name=name, fn_regular=str(path))
-                loaded[name] = str(path)
+                LabelBase.register(name='ArabicFont', fn_regular=p)
+                return 'ArabicFont'
             except Exception:
                 pass
-    _REGISTERED_FONTS = loaded
-    return loaded
+    return 'Roboto'
 
 
-def pick_font(*candidates, fallback=None):
-    loaded = register_project_fonts()
-    for name in candidates:
-        if name in loaded:
-            return name
-    return fallback or (FONT if FONT else "Roboto")
-
+FONT_NAME = register_arabic_font_safe()
+    
 
 def sp_safe(val):
     return min(sp(val), dp(val * 1.15))
@@ -374,10 +366,10 @@ class SearchScreen(Screen):
 
     # ---------- أدوات الخطوط والرسم ----------
     def _title_font(self):
-        return pick_font("AmiriBold", "AmiriRegular", "CairoRegular")
-
+        return FONT_NAME
+    
     def _ui_font(self):
-        return pick_font("CairoRegular", "AmiriRegular")
+        return FONT_NAME
 
     def _apply_font(self, widget, font_name):
         if widget is None or not font_name:
